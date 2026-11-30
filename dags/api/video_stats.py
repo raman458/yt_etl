@@ -3,28 +3,26 @@ import json
 #import os
 #from dotenv import load_dotenv
 #load_dotenv(dotenv_path="./.env")
-from datetime import date
+from datetime import datetime
 from airflow.decorators import task
-from airflow.models import Variables 
+from airflow.models import Variable 
 
 
 API_KEY = Variable.get("API_KEY")
-CHANNEL_HANDEL = Variable.get("CHANNEL_HANDEL")
+CHANNEL_HANDLE = Variable.get("CHANNEL_HANDLE")
 maxresults = 50
 
-
 @task
-def get_playlist_id(API_KEY, CHANNEL_HANDEL):
+def get_playlist_id(API_KEY, CHANNEL_HANDLE):
     try:
-        url = f"https://youtube.googleapis.com/youtube/v3/channels?part=contentDetails&forHandle={CHANNEL_HANDEL}&key={API_KEY}"
-        
+        url = f"https://youtube.googleapis.com/youtube/v3/channels?part=contentDetails&forHandle={CHANNEL_HANDLE}&key={API_KEY}"
         response = requests.get(url)
-        # response.raise_for_status()
+        response.raise_for_status()
         data = response.json()
         # print(json.dumps(data, indent=4))
         channel_items = data["items"][0]
         channel_playlistId = channel_items["contentDetails"]["relatedPlaylists"]["uploads"]
-        
+        print(API_KEY)
         print(channel_playlistId)
         return channel_playlistId
     except requests.exceptions.RequestException as e:
@@ -32,7 +30,7 @@ def get_playlist_id(API_KEY, CHANNEL_HANDEL):
 
 
 @task
-def get_video_id(playlistId):
+def get_video_id(playlistId, API_KEY):
     video_ids = []
     pageToken = None
     base_url = f"https://youtube.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults={maxresults}&playlistId={playlistId}&key={API_KEY}"
@@ -58,7 +56,7 @@ def get_video_id(playlistId):
 
 
 @task
-def extract_video_data(video_ids):
+def extract_video_data(video_ids, API_KEY):
     extracted_data = []
 
     def batch_list(video_id_lst, batch_size):
@@ -97,13 +95,14 @@ def extract_video_data(video_ids):
 
 @task
 def save_to_json(extracted_data):
-    file_path = f"./extracted_data/YT_data_{date.today()}.json"
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    file_path = f"./data/yt_data_files/YT_data_{timestamp}.json"
     with open(file_path, "w", encoding="utf-8") as json_output_file:
         json.dump(extracted_data, json_output_file, indent=4, ensure_ascii=False)
 
 
 if __name__ == "__main__":
-    playlistId = get_playlist_id(API_KEY, CHANNEL_HANDEL)
-    video_ids = get_video_id(playlistId)
-    video_data = extract_video_data(video_ids)
+    playlistId = get_playlist_id(API_KEY, CHANNEL_HANDLE)
+    video_ids = get_video_id(playlistId, API_KEY)
+    video_data = extract_video_data(video_ids, API_KEY)
     save_to_json(video_data)

@@ -1,6 +1,7 @@
 from airflow import DAG
 import pendulum
 from datetime import datetime, timedelta
+from airflow.models import Variable
 from api.video_stats import get_playlist_id, get_video_id, extract_video_data, save_to_json
 
 local_tz = pendulum.timezone("Asia/Kolkata")
@@ -18,16 +19,22 @@ default_args = {
 
 
 with DAG(
-    dag_id = 'produce_json',
-    default_args = default_args,
+    dag_id='produce_json',
+    default_args=default_args,
     description='Dag to produce raw yt api data in json',
-    schedule = '0 14 * * *',
+    schedule='0 14 * * *',
     catchup=False
-)as dag:
+) as dag:
 
-    playlist_id = get_playlist_id()
-    video_ids = get_video_id(playlist_id)
-    extract_data = extract_video_data(video_ids)
+    # Get variables from Airflow
+    API_KEY = Variable.get("API_KEY")
+    CHANNEL_HANDLE = Variable.get("CHANNEL_HANDLE")
+
+    # Create task dependencies
+    playlist_id = get_playlist_id(API_KEY, CHANNEL_HANDLE)
+    video_ids = get_video_id(playlist_id, API_KEY)
+    extract_data = extract_video_data(video_ids, API_KEY)
     save_to_json_task = save_to_json(extract_data)
 
+    # Set task dependencies
     playlist_id >> video_ids >> extract_data >> save_to_json_task
