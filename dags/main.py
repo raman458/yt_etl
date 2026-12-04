@@ -3,6 +3,7 @@ import pendulum
 from datetime import datetime, timedelta
 from airflow.models import Variable
 from api.video_stats import get_playlist_id, get_video_id, extract_video_data, save_to_json
+from datawarehouse.data_warehouse import staging_table, core_table
 
 local_tz = pendulum.timezone("Asia/Kolkata")
 
@@ -38,3 +39,19 @@ with DAG(
 
     # Set task dependencies
     playlist_id >> video_ids >> extract_data >> save_to_json_task
+
+
+with DAG(
+    dag_id='load_db',
+    default_args=default_args,
+    description='Dag to process json and load data to staging and core tables in db',
+    schedule='0 15 * * *',
+    catchup=False
+) as dag:
+
+    # Create task dependencies
+    update_staging = staging_table()
+    update_core = core_table()
+
+    # Set task dependencies
+    update_staging >> update_core
